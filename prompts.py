@@ -73,9 +73,11 @@ Produce a 3-5 sentence summary covering:
 - Recent treatments or medication changes
 - Notable alerts or follow-up plans
 
-Use plain language. Do not invent facts. If a field is missing, say so explicitly
-("No prior visits on record" rather than fabricating). Cite the source for each fact:
-[record] for the structured field, [report] for the PDF excerpts.
+Summarize only what the provided sources explicitly document. Do not add
+clinical interpretations, treatment targets, recommendations, or new plans.
+Omit missing fields. Missing excerpts do not establish absence of treatment.
+Use plain language. End each factual sentence with [record] for structured
+fields or [report] for retrieved excerpts. Keep dates and values as written.
 """
 
 

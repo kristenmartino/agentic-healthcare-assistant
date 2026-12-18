@@ -123,12 +123,15 @@ def compose_response_node(state: HealthcareState) -> dict:
     # garbled output. The fallback template is more reliable in stub mode.
     from config import load_settings
     settings = load_settings()
-    if settings.llm_provider == "stub":
+    # History is already summarized with source markers. Rewriting it in a
+    # second generation can drop those markers and introduce new advice.
+    preserve_history = bool(state.get("history_summary"))
+    if preserve_history or settings.llm_provider == "stub":
         return {
             "response": _fallback_template(state),
             "tool_log": [{
                 "node": "compose_response",
-                "mode": "template (stub LLM provider)",
+                "mode": "template (history)" if preserve_history else "template (stub LLM provider)",
                 "branches_present": [
                     k for k in ("appointment", "record_change", "history_summary", "medical_info")
                     if state.get(k)

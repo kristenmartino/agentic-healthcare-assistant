@@ -13,6 +13,7 @@ post-authorization delegation — are unrestricted.
 from __future__ import annotations
 
 import logging
+import re
 
 from config import load_settings
 from llm import LLMUnavailable, chat
@@ -50,6 +51,25 @@ def _phi_refusal(message: str, reason: str, patient_name: str) -> dict:
             "reason": reason,
         }],
     }
+
+
+def _grounded_history(summary: str, record_block: str, excerpts: str, has_record: bool) -> str:
+    """Reject missing provenance and added numeric targets in a chart summary."""
+    labels = set(re.findall(r"\[(record|report)\]", summary))
+    numbers = set(re.findall(r"\d+(?:\.\d+)?", summary))
+    available = set(re.findall(r"\d+(?:\.\d+)?", record_block + "\n" + excerpts))
+    # A history lookup is descriptive. When generation shifts to advice,
+    # show the underlying record instead, even if the prose has a source tag.
+    advice = re.search(
+        r"\b(should|recommend(?:ed|ation|s)?|advisable|suggest(?:ed|s)?|target|goal|optimal)\b",
+        summary, re.IGNORECASE,
+    )
+    if (not labels or advice or ("report" in labels and not excerpts)
+            or ("record" in labels and not has_record) or numbers - available):
+        if has_record:
+            return f"Available chart information [record]\n{record_block}"
+        return "I couldn't verify a summary from the available sources."
+    return summary
 
 
 def history_node(state: HealthcareState) -> dict:
@@ -104,8 +124,6 @@ def history_node(state: HealthcareState) -> dict:
             parts.append(f"Gender: {record['gender']}")
         if record.get("summary"):
             parts.append(f"Summary: {record['summary']}")
-        if record.get("address"):
-            parts.append(f"Address: {record['address']}")
         # 1b. Enrich with FHIR Conditions + recent Observations when available
         clinical = get_patient_clinical_context(record["patient_id"], settings, actor="patient_chat")
         cond_text = condition_summary(clinical.get("conditions") or [])
@@ -141,7 +159,7 @@ def history_node(state: HealthcareState) -> dict:
             )
     except Exception as exc:
         logger.warning("FAISS lookup failed: %s", exc)
-        pdf_excerpts = "(No PDF excerpts available)"
+        pdf_excerpts = ""
 
     # 3. Ask LLM to summarize
     user_block = (
@@ -159,12 +177,10 @@ def history_node(state: HealthcareState) -> dict:
             temperature=0.0,
             max_tokens=300,
         ).strip()
+        summary = _grounded_history(summary, record_block, pdf_excerpts, bool(record))
     except LLMUnavailable as exc:
         logger.warning("History summarizer unavailable: %s — returning raw record", exc)
-        summary = (
-            "(No LLM summary available; configure GROQ_API_KEY or OPENAI_API_KEY)\n\n"
-            f"Record:\n{record_block}"
-        )
+        summary = _grounded_history("", record_block, pdf_excerpts, bool(record))
 
     return {
         "history_summary": summary,

@@ -38,7 +38,7 @@ def _stub_history_io(monkeypatch):
                             {"conditions": [], "observations": []})
     monkeypatch.setattr(history, "search_index",
                         lambda *a, **kw: [])
-    monkeypatch.setattr(history, "chat", lambda **kw: "STUB SUMMARY")
+    monkeypatch.setattr(history, "chat", lambda **kw: "STUB SUMMARY [record]")
     return audit
 
 
@@ -71,7 +71,7 @@ def test_walk_in_denied_and_never_looks_up(monkeypatch, _stub_history_io):
     assert calls["n"] == 0, "walk-in read probed the EHR despite denial"
     summary = out["history_summary"]
     assert "Anjali" not in summary
-    assert "STUB SUMMARY" not in summary
+    assert "STUB SUMMARY [record]" not in summary
     assert out["tool_log"][0]["result"] == "denied"
     assert out["tool_log"][0]["reason"] == "walk_in_no_active_patient"
     # Denied access was audited.
@@ -90,7 +90,7 @@ def test_authenticated_patient_reads_own_record(monkeypatch, _stub_history_io):
         "patient_id": "fhir:anjali-mehra",
     })
 
-    assert out["history_summary"] == "STUB SUMMARY"
+    assert out["history_summary"] == "STUB SUMMARY [record]"
     assert out["tool_log"][0].get("record_found") is True
 
 
@@ -105,7 +105,7 @@ def test_authenticated_patient_denied_for_other_patient(monkeypatch, _stub_histo
         "patient_id": "fhir:anjali-mehra",  # authenticated as Anjali
     })
 
-    assert "STUB SUMMARY" not in out["history_summary"]
+    assert "STUB SUMMARY [record]" not in out["history_summary"]
     assert "David" not in out["history_summary"]
     assert out["tool_log"][0]["result"] == "denied"
     assert out["tool_log"][0]["reason"] == "cross_patient"
@@ -138,7 +138,7 @@ def test_clinician_reads_any_patient_without_active_context(monkeypatch, _stub_h
         # no patient_id — clinicians aren't scoped to one active patient
     })
 
-    assert out["history_summary"] == "STUB SUMMARY"
+    assert out["history_summary"] == "STUB SUMMARY [record]"
 
 
 def test_admin_role_unrestricted(monkeypatch, _stub_history_io):
@@ -151,7 +151,7 @@ def test_admin_role_unrestricted(monkeypatch, _stub_history_io):
         "role": "admin",
     })
 
-    assert out["history_summary"] == "STUB SUMMARY"
+    assert out["history_summary"] == "STUB SUMMARY [record]"
 
 
 def test_agent_delegation_passes_resolved_pid(monkeypatch, _stub_history_io):
@@ -176,4 +176,4 @@ def test_agent_delegation_passes_resolved_pid(monkeypatch, _stub_history_io):
                             "name": "Anjali Mehra"})
 
     result = agent_tools._tool_get_patient_history("Anjali Mehra")
-    assert result["history_summary"] == "STUB SUMMARY"
+    assert result["history_summary"] == "STUB SUMMARY [record]"
