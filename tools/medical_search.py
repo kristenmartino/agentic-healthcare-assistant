@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import logging
 import os
+import re
+from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +57,26 @@ def effective_backend(results: list[dict]) -> str:
     return "stub"
 
 
+def _unique_results(results: list[dict]) -> list[dict]:
+    """Normalize provider links before assigning source numbers and composing text."""
+    seen = set()
+    unique = []
+    for result in results:
+        url = re.sub(r"(?:%20)+$", "", (result.get("url") or "").strip())
+        if not url:
+            continue
+        parsed = urlsplit(url)
+        # Mayo's print view and article are the same source. Other sites can
+        # use p=1 as a page or article ID, so leave their queries intact.
+        if (parsed.hostname in {"www.mayoclinic.org", "mayoclinic.org"}
+                and parsed.path.startswith("/diseases-conditions/") and parsed.query == "p=1"):
+            url = parsed._replace(query="").geturl()
+        if url not in seen:
+            seen.add(url)
+            unique.append({**result, "url": url})
+    return unique
+
+
 def medical_search(
     query: str,
     *,
@@ -75,7 +97,7 @@ def medical_search(
 
     if tavily_api_key:
         try:
-            results = _tavily_search(query, tavily_api_key, top_k)
+            results = _unique_results(_tavily_search(query, tavily_api_key, top_k))
             if results:
                 return results
             logger.warning("Tavily returned empty results — falling back to DuckDuckGo")
@@ -83,7 +105,7 @@ def medical_search(
             logger.warning("Tavily search failed: %s — falling back to DuckDuckGo", exc)
 
     try:
-        results = _ddg_search(query, top_k)
+        results = _unique_results(_ddg_search(query, top_k))
         if results:
             return results
         logger.warning("DuckDuckGo returned empty results — falling back to stub")

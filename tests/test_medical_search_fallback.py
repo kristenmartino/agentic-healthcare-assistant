@@ -68,3 +68,27 @@ def test_all_real_backends_fail_returns_stub(monkeypatch):
     out = ms.medical_search("dengue", top_k=3, tavily_api_key="fake-key")
     assert out
     assert all(r["source"] == "stub" for r in out)
+
+
+def test_search_numbers_distinct_articles_only(monkeypatch):
+    article = "https://www.mayoclinic.org/diseases-conditions/example/syc-1"
+    results = [
+        {"url": article + "?p=1", "title": "first"},
+        {"url": article + "%20", "title": "second"},
+        {"url": " https://www.nhs.uk/example "},
+        {"url": "https://www.nhs.uk/example?p=1"},
+        {"url": ""},
+    ]
+    monkeypatch.setattr(ms, "_tavily_search", lambda *_: results)
+    assert ms.medical_search("example", tavily_api_key="fake") == [
+        {"url": article, "title": "first"},
+        {"url": "https://www.nhs.uk/example"},
+        {"url": "https://www.nhs.uk/example?p=1"},
+    ]
+
+
+def test_ddg_trailing_encoded_space_does_not_duplicate_source(monkeypatch):
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
+    article = "https://www.nhs.uk/a%20b"
+    monkeypatch.setattr(ms, "_ddg_search", lambda *_: [{"url": article + "%20"}, {"url": article}])
+    assert ms.medical_search("example") == [{"url": article}]
